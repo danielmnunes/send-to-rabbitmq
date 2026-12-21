@@ -8,3 +8,8 @@ wheels/
 
 # Virtual environments
 .venv
+
+# Environment variables (nunca versionar; manter apenas .env.example)
+.env
+local.env
+service-account.json

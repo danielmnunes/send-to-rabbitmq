@@ -11,7 +11,7 @@ Envia todos os arquivos `.json` da pasta `input/` para uma fila do RabbitMQ ou p
 
 ### 1. Variáveis de ambiente
 
-Copie `.env.example` para `local.env` para desenvolvimento local:
+Copie `.env.example` para `local.env` para desenvolvimento local (`.env`/`local.env` estão no `.gitignore` — nunca versione credenciais nem a chave de serviço GCP):
 
 ```sh
 cp .env.example local.env
@@ -51,8 +51,8 @@ input/
 ```sh
 docker run -d \
   --name rabbitmq \
-  -p 5672:5672 \
-  -p 15672:15672 \
+  -p 127.0.0.1:5672:5672 \
+  -p 127.0.0.1:15672:15672 \
   rabbitmq:management
 ```
 
@@ -65,7 +65,7 @@ Acesse o painel em [http://localhost:15672](http://localhost:15672) — credenci
 ```sh
 docker run -d \
   --name pubsub-emulator \
-  -p 8085:8085 \
+  -p 127.0.0.1:8085:8085 \
   gcr.io/google.com/cloudsdktool/cloud-sdk \
   gcloud beta emulators pubsub start \
     --project=meu-projeto-gcp \
@@ -104,25 +104,34 @@ uv run --env-file local.env pubsub.py
 
 ### Com Docker
 
+O `Dockerfile` usa a imagem `ghcr.io/astral-sh/uv:python3.14-bookworm-slim` (Python 3.14 conforme `.python-version`/`pyproject.toml`), instala as dependências com `uv sync --frozen --no-dev --no-install-project` a partir de `pyproject.toml`/`uv.lock` e copia `main.py`/`pubsub.py`. O `.dockerignore` exclui `.env`/`local.env`/chaves GCP do contexto de build.
+
 Construa a imagem uma vez:
 
 ```sh
 docker build -t send-to-rabbitmq .
 ```
 
+Monte a pasta `input/` do host no container para enviar os seus JSONs (a imagem traz apenas `input/example.json`):
+
 **RabbitMQ:**
 ```sh
-docker run --env-file local.env --network host send-to-rabbitmq uv run main.py
+docker run --env-file local.env --network host \
+  -v "$PWD/input:/app/input" \
+  send-to-rabbitmq uv run main.py
 ```
 
 **GCP Pub/Sub com emulador:**
 ```sh
-docker run --env-file local.env --network host send-to-rabbitmq uv run pubsub.py
+docker run --env-file local.env --network host \
+  -v "$PWD/input:/app/input" \
+  send-to-rabbitmq uv run pubsub.py
 ```
 
 **GCP Pub/Sub com credenciais reais** (monta o arquivo de serviço):
 ```sh
 docker run --env-file local.env \
+  -v "$PWD/input:/app/input" \
   -v /caminho/para/service-account.json:/app/service-account.json \
   -e GOOGLE_APPLICATION_CREDENTIALS=/app/service-account.json \
   send-to-rabbitmq uv run pubsub.py
